@@ -1,0 +1,553 @@
+# Complete Google Earth Engine (GEE) Workflow for Kerala LULC Change Analysis (2016–2025)
+
+## 1. Load Kerala Boundary
+
+```javascript
+// Kerala Boundary
+var india = ee.FeatureCollection('FAO/GAUL/2015/level1');
+var kerala = india.filter(ee.Filter.eq('ADM1_NAME', 'Kerala'));
+
+Map.centerObject(kerala, 7);
+Map.addLayer(kerala, {}, 'Kerala Boundary');
+```
+
+---
+
+# 2. Load Dynamic World Dataset
+
+```javascript
+var dw = ee.ImageCollection('GOOGLE/DYNAMICWORLD/V1');
+```
+
+Dynamic World Classes:
+
+| Code | Class              |
+| ---- | ------------------ |
+| 0    | Water              |
+| 1    | Trees              |
+| 2    | Grass              |
+| 3    | Flooded Vegetation |
+| 4    | Crops              |
+| 5    | Shrub/Scrub        |
+| 6    | Built-up           |
+| 7    | Bare Ground        |
+| 8    | Snow/Ice           |
+
+---
+
+# 3. Function to Create Annual Mode Composite
+
+```javascript
+function getYearlyLULC(year) {
+  var start = ee.Date.fromYMD(year,1,1);
+  var end = ee.Date.fromYMD(year,12,31);
+
+  var yearly = dw
+    .filterDate(start, end)
+    .filterBounds(kerala)
+    .select('label');
+
+  var mode = yearly.mode().clip(kerala);
+
+  return mode;
+}
+```
+
+---
+
+# 4. Generate LULC Maps
+
+```javascript
+var lulc2016 = getYearlyLULC(2016);
+var lulc2020 = getYearlyLULC(2020);
+var lulc2025 = getYearlyLULC(2025);
+```
+
+---
+
+# 5. Reclassify into 5 Classes
+
+Merged Classes:
+
+| New Class     | Includes                                      |
+| ------------- | --------------------------------------------- |
+| 0 Water       | Water                                         |
+| 1 Vegetation  | Trees, Grass, Flooded Vegetation, Shrub/Scrub |
+| 2 Cropland    | Crops                                         |
+| 3 Built-up    | Built-up                                      |
+| 4 Barren/Bare | Bare Ground                                   |
+
+Snow/Ice removed.
+
+```javascript
+function reclassify(img) {
+  return img.remap(
+    [0,1,2,3,4,5,6,7],
+    [0,1,1,1,2,1,3,4]
+  ).rename('LULC');
+}
+
+var r2016 = reclassify(lulc2016);
+var r2020 = reclassify(lulc2020);
+var r2025 = reclassify(lulc2025);
+```
+
+---
+
+# 6. Visualization
+
+```javascript
+var palette = [
+  '419BDF', // Water
+  '397D49', // Vegetation
+  'E49635', // Cropland
+  'C4281B', // Built-up
+  'A59B8F'  // Barren
+];
+
+var vis = {
+  min: 0,
+  max: 4,
+  palette: palette
+};
+
+Map.addLayer(r2016, vis, 'LULC 2016');
+Map.addLayer(r2020, vis, 'LULC 2020');
+Map.addLayer(r2025, vis, 'LULC 2025');
+```
+
+---
+
+# 7. Area Calculation Function
+
+```javascript
+function calculateArea(img, year) {
+
+  var areaImage = ee.Image.pixelArea().addBands(img);
+
+  var areas = areaImage.reduceRegion({
+    reducer: ee.Reducer.sum().group({
+      groupField: 1,
+      groupName: 'class'
+    }),
+    geometry: kerala.geometry(),
+    scale: 10,
+    maxPixels: 1e13
+  });
+
+  print('Area Statistics ' + year, areas);
+}
+
+calculateArea(r2016, 2016);
+calculateArea(r2020, 2020);
+calculateArea(r2025, 2025);
+```
+
+---
+
+# 8. District-Level Analysis
+
+```javascript
+var districts = ee.FeatureCollection('FAO/GAUL/2015/level2')
+  .filter(ee.Filter.eq('ADM1_NAME', 'Kerala'));
+
+Map.addLayer(districts, {}, 'Districts');
+```
+
+---
+
+# 9. District-wise Area Statistics
+
+```javascript
+function districtStats(img, year) {
+
+  var areaImage = ee.Image.pixelArea().addBands(img);
+
+  var stats = areaImage.reduceRegions({
+    collection: districts,
+    reducer: ee.Reducer.sum().group({
+      groupField: 1,
+      groupName: 'class'
+    }),
+    scale: 10
+  });
+
+  print('District Stats ' + year, stats);
+
+  Export.table.toDrive({
+    collection: stats,
+    description: 'District_Stats_' + year,
+    fileFormat: 'CSV'
+  });
+}
+
+districtStats(r2016, 2016);
+districtStats(r2020, 2020);
+districtStats(r2025, 2025);
+```
+
+---
+
+# 10. Transition Matrix (2016–2020)
+
+```javascript
+var transition_16_20 = r2016.multiply(10).add(r2020);
+
+var transStats = transition_16_20.reduceRegion({
+  reducer: ee.Reducer.frequencyHistogram(),
+  geometry: kerala,
+  scale: 10,
+  maxPixels: 1e13
+});
+
+print('Transition Matrix 2016-2020', transStats);
+```
+
+---
+
+# 11. Transition Matrix (2020–2025)
+
+```javascript
+var transition_20_25 = r2020.multiply(10).add(r2025);
+
+var transStats2 = transition_20_25.reduceRegion({
+  reducer: ee.Reducer.frequencyHistogram(),
+  geometry: kerala,
+  scale: 10,
+  maxPixels: 1e13
+});
+
+print('Transition Matrix 2020-2025', transStats2);
+```
+
+---
+
+# 12. Alappuzha District Extraction
+
+```javascript
+var alappuzha = districts.filter(
+  ee.Filter.eq('ADM2_NAME', 'Alappuzha')
+);
+
+Map.centerObject(alappuzha, 9);
+Map.addLayer(alappuzha, {}, 'Alappuzha');
+```
+
+---
+
+# 13. Year-wise Analysis (2016–2025)
+
+```javascript
+var years = ee.List.sequence(2016, 2025);
+
+years.evaluate(function(list) {
+
+  list.forEach(function(year) {
+
+    var img = reclassify(getYearlyLULC(year));
+
+    var area = ee.Image.pixelArea().addBands(img)
+      .reduceRegion({
+        reducer: ee.Reducer.sum().group({
+          groupField: 1,
+          groupName: 'class'
+        }),
+        geometry: alappuzha,
+        scale: 10,
+        maxPixels: 1e13
+      });
+
+    print('Alappuzha ' + year, area);
+  });
+});
+```
+
+---
+
+# 14. Water Body Extraction
+
+```javascript
+var water2016 = r2016.eq(0).selfMask();
+var water2020 = r2020.eq(0).selfMask();
+var water2025 = r2025.eq(0).selfMask();
+
+Map.addLayer(water2016, {palette:['blue']}, 'Water 2016');
+```
+
+---
+
+# 15. Water Body Size Classification
+
+```javascript
+var vectors = water2025.reduceToVectors({
+  geometry: kerala,
+  scale: 10,
+  geometryType: 'polygon',
+  maxPixels: 1e13
+});
+
+var withArea = vectors.map(function(f) {
+  var area = f.geometry().area().divide(10000);
+  return f.set('Area_ha', area);
+});
+
+print(withArea.limit(10));
+```
+
+---
+
+# 16. Water Buffer Analysis
+
+```javascript
+var majorWater = withArea.filter(ee.Filter.gt('Area_ha', 300));
+
+var buffer2 = majorWater.map(function(f){
+  return f.buffer(2000);
+});
+
+var buffer4 = majorWater.map(function(f){
+  return f.buffer(4000);
+});
+
+Map.addLayer(buffer2, {}, '2km Buffer');
+Map.addLayer(buffer4, {}, '4km Buffer');
+```
+
+---
+
+# 17. Built-up inside Buffers
+
+```javascript
+var built2025 = r2025.eq(3);
+
+var builtArea = ee.Image.pixelArea().updateMask(built2025)
+  .reduceRegion({
+    reducer: ee.Reducer.sum(),
+    geometry: buffer2.geometry(),
+    scale: 10,
+    maxPixels: 1e13
+  });
+
+print('Built-up inside 2km Buffer', builtArea);
+```
+
+---
+
+# 18. Road Network Analysis
+
+```javascript
+var roads = ee.FeatureCollection('projects/sat-io/open-datasets/OSM/roads')
+  .filterBounds(kerala);
+
+Map.addLayer(roads, {}, 'Road Network');
+```
+
+---
+
+# 19. Road Buffers
+
+```javascript
+var road1km = roads.map(function(f){
+  return f.buffer(1000);
+});
+
+var road3km = roads.map(function(f){
+  return f.buffer(3000);
+});
+
+var road5km = roads.map(function(f){
+  return f.buffer(5000);
+});
+```
+
+---
+
+# 20. Built-up Density Around Roads
+
+```javascript
+function builtDensity(bufferGeom, image) {
+
+  var built = image.eq(3);
+
+  var builtArea = ee.Image.pixelArea().updateMask(built)
+    .reduceRegion({
+      reducer: ee.Reducer.sum(),
+      geometry: bufferGeom,
+      scale: 10,
+      maxPixels: 1e13
+    });
+
+  return builtArea;
+}
+
+print('1km Density', builtDensity(road1km.geometry(), r2025));
+print('3km Density', builtDensity(road3km.geometry(), r2025));
+print('5km Density', builtDensity(road5km.geometry(), r2025));
+```
+
+---
+
+# 21. Hotspot Detection
+
+```javascript
+var builtChange = r2025.eq(3).subtract(r2016.eq(3));
+
+var hotspot = builtChange.focalMean(500);
+
+Map.addLayer(hotspot,
+  {min:0, max:1, palette:['yellow','red']},
+  'Urban Hotspots');
+```
+
+---
+
+# 22. Terrain Analysis
+
+```javascript
+var dem = ee.Image('USGS/SRTMGL1_003');
+
+var slope = ee.Terrain.slope(dem);
+
+Map.addLayer(slope,
+  {min:0,max:60,palette:['white','brown']},
+  'Slope');
+```
+
+---
+
+# 23. NDVI Analysis
+
+```javascript
+function getNDVI(year) {
+
+  var s2 = ee.ImageCollection('COPERNICUS/S2_SR_HARMONIZED')
+    .filterBounds(kerala)
+    .filterDate(year + '-01-01', year + '-12-31')
+    .filter(ee.Filter.lt('CLOUDY_PIXEL_PERCENTAGE', 20))
+    .median();
+
+  var ndvi = s2.normalizedDifference(['B8','B4'])
+    .rename('NDVI');
+
+  return ndvi;
+}
+
+var ndvi2025 = getNDVI(2025);
+
+Map.addLayer(ndvi2025,
+  {min:0,max:1,palette:['red','yellow','green']},
+  'NDVI 2025');
+```
+
+---
+
+# 24. District-wise NDVI
+
+```javascript
+var ndviStats = ndvi2025.reduceRegions({
+  collection: districts,
+  reducer: ee.Reducer.mean(),
+  scale: 10
+});
+
+print('District NDVI', ndviStats);
+```
+
+---
+
+# 25. Export Maps
+
+```javascript
+Export.image.toDrive({
+  image: r2025,
+  description: 'Kerala_LULC_2025',
+  region: kerala.geometry(),
+  scale: 10,
+  maxPixels: 1e13
+});
+```
+
+---
+
+# 26. Export NDVI
+
+```javascript
+Export.image.toDrive({
+  image: ndvi2025,
+  description: 'Kerala_NDVI_2025',
+  region: kerala.geometry(),
+  scale: 10,
+  maxPixels: 1e13
+});
+```
+
+---
+
+# 27. Export Hotspot Map
+
+```javascript
+Export.image.toDrive({
+  image: hotspot,
+  description: 'Kerala_Hotspots',
+  region: kerala.geometry(),
+  scale: 10,
+  maxPixels: 1e13
+});
+```
+
+---
+
+# 28. Composite Change Index (CCI)
+
+```javascript
+// Example normalized layers
+var vegLoss = r2016.eq(1).subtract(r2025.eq(1));
+var urbanGrowth = r2025.eq(3).subtract(r2016.eq(3));
+
+var cci = vegLoss.add(urbanGrowth);
+
+Map.addLayer(cci,
+  {min:-1,max:2,palette:['green','yellow','red']},
+  'Composite Change Index');
+```
+
+---
+
+# 29. Export District Rankings
+
+```javascript
+var districtCCI = cci.reduceRegions({
+  collection: districts,
+  reducer: ee.Reducer.mean(),
+  scale: 10
+});
+
+Export.table.toDrive({
+  collection: districtCCI,
+  description: 'District_CCI',
+  fileFormat: 'CSV'
+});
+```
+
+---
+
+# 30. Final Notes
+
+This workflow includes:
+
+* Annual Dynamic World Mode Composites
+* 5-Class Reclassification
+* State-Level Analysis
+* District-Level Analysis
+* Transition Matrix
+* Alappuzha Year-wise Analysis
+* Water Body Classification
+* Water Buffer Analysis
+* Road Buffer Analysis
+* Hotspot Detection
+* Terrain Analysis
+* NDVI Analysis
+* Composite Change Index
+* Export Functions
+
+This matches the complete Spatial Sciences Kerala LULC Project workflow.
