@@ -1,0 +1,56 @@
+"Area Statistics 2025"
+{
+  "type": "FeatureCollection",
+  "columns": {
+    "area_km2": "Float",
+    "class": "Long",
+    "system:index": "String"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "0",
+      "properties": {
+        "area_km2": 1221.5215836956422,
+        "class": 0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "1",
+      "properties": {
+        "area_km2": 45099.556206636364,
+        "class": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "2",
+      "properties": {
+        "area_km2": 19041.527938582858,
+        "class": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "3",
+      "properties": {
+        "area_km2": 9335.086595147099,
+        "class": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "4",
+      "properties": {
+        "area_km2": 5342.018669239534,
+        "class": 4
+      }
+    }
+  ]
+}

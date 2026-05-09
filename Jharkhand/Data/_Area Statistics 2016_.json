@@ -1,0 +1,56 @@
+"Area Statistics 2020"
+{
+  "type": "FeatureCollection",
+  "columns": {
+    "area_km2": "Float",
+    "class": "Long",
+    "system:index": "String"
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "0",
+      "properties": {
+        "area_km2": 1252.971681318474,
+        "class": 0
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "1",
+      "properties": {
+        "area_km2": 41025.39847775149,
+        "class": 1
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "2",
+      "properties": {
+        "area_km2": 22593.438922500784,
+        "class": 2
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "3",
+      "properties": {
+        "area_km2": 10346.529531174618,
+        "class": 3
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": null,
+      "id": "4",
+      "properties": {
+        "area_km2": 4821.372380556132,
+        "class": 4
+      }
+    }
+  ]
+}
